@@ -1,4 +1,5 @@
 import uvicorn
+import os
 from backend.core.config import settings
 from backend.utils.logger import logger
 
@@ -15,11 +16,14 @@ def main():
         logger.info(f"Host: {settings.HOST}")
         logger.info(f"Port: {settings.PORT}")
 
+        # ✅ FORCE PRODUCTION SAFE SETTINGS
+        port = int(os.environ.get("PORT", 10000))
+
         uvicorn.run(
             "backend.api.main:app",
-            host=settings.HOST,
-            port=settings.PORT,
-            reload=settings.DEBUG  # ✅ Only reload in development
+            host="0.0.0.0",
+            port=port,
+            reload=False  # ❌ MUST be False on Render
         )
 
     except Exception as e:
