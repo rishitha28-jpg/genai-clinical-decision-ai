@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from backend.api.routes import router
 
@@ -18,7 +19,7 @@ def create_app() -> FastAPI:
     # ✅ Enable CORS (important for frontend integration)
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],  # In production, restrict this
+        allow_origins=["*"],  # ⚠️ Restrict in production
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
@@ -29,7 +30,7 @@ def create_app() -> FastAPI:
 
     # ✅ Root endpoint
     @app.get("/")
-    def root():
+    async def root():
         return {
             "message": "🚀 GenAI Clinical Decision API is running",
             "status": "healthy"
@@ -37,10 +38,22 @@ def create_app() -> FastAPI:
 
     # ✅ Health check endpoint (industry standard)
     @app.get("/health")
-    def health_check():
+    async def health_check():
         return {
             "status": "ok"
         }
+
+    # ✅ Global exception handler (VERY IMPORTANT)
+    @app.exception_handler(Exception)
+    async def global_exception_handler(request, exc):
+        return JSONResponse(
+            status_code=500,
+            content={
+                "status": "error",
+                "message": "Something went wrong",
+                "details": str(exc)
+            }
+        )
 
     return app
 

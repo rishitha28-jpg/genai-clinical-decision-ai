@@ -1,12 +1,12 @@
 import streamlit as st
 import requests
-from typing import Optional
 import datetime
+import re
 
 # ==============================
 # CONFIG
 # ==============================
-API_URL = "https://genai-clinical-decision-ai.onrender.com"
+API_URL = "http://127.0.0.1:8000/api/v1/analyze"
 TIMEOUT = 30
 
 st.set_page_config(
@@ -19,17 +19,14 @@ st.set_page_config(
 # SIDEBAR
 # ==============================
 st.sidebar.title("⚙️ Clinical AI Settings")
-st.sidebar.markdown("### System Info")
 st.sidebar.info("Multi-Agent Clinical Decision System\n\nPowered by Groq + FastAPI")
 
-# ✅ Sample inputs
-st.sidebar.markdown("### 🧪 Try Examples")
 if st.sidebar.button("Fever + Cough"):
     st.session_state.history.append(("fever, cough", ""))
+
 if st.sidebar.button("Chest Pain"):
     st.session_state.history.append(("chest pain, sweating", ""))
 
-# Clear history
 if st.sidebar.button("🧹 Clear History"):
     st.session_state.history = []
     st.rerun()
@@ -39,9 +36,7 @@ if st.sidebar.button("🧹 Clear History"):
 # ==============================
 st.title("🧠 Clinical Decision AI")
 st.caption("AI-powered Multi-Agent Clinical Support System")
-
-# ✅ Disclaimer
-st.warning("⚠️ This AI provides general medical guidance only. Always consult a healthcare professional.")
+st.info("⚠️ AI-generated clinical guidance. Always consult a qualified doctor.")
 
 # ==============================
 # SESSION STATE
@@ -55,7 +50,7 @@ if "loading" not in st.session_state:
 # ==============================
 # API CALL
 # ==============================
-def call_api(question: str) -> Optional[str]:
+def call_api(question: str):
     try:
         response = requests.post(
             API_URL,
@@ -65,17 +60,10 @@ def call_api(question: str) -> Optional[str]:
 
         if response.status_code == 200:
             data = response.json()
-
-            if "data" in data and "response" in data["data"]:
-                return data["data"]["response"]
-            return "⚠️ Invalid response format"
+            return data.get("data", data)
 
         return f"⚠️ API Error: {response.status_code}"
 
-    except requests.exceptions.Timeout:
-        return "⚠️ Request timed out"
-    except requests.exceptions.ConnectionError:
-        return "⚠️ Backend not running"
     except Exception as e:
         return f"⚠️ Error: {str(e)}"
 
@@ -94,19 +82,14 @@ if user_input and not st.session_state.loading:
     st.session_state.loading = False
 
 # ==============================
-# RESPONSE PARSER
+# PARSER (FIXED)
 # ==============================
-def parse_response(text: str):
-    sections = {
-        "diseases": "",
-        "explanation": "",
-        "treatment": "",
-        "risk": "",
-        "advice": ""
-    }
+def parse_old_response(text: str):
+    sections = {"diseases": "", "explanation": "", "treatment": "", "risk": "", "advice": ""}
 
     current = None
     for line in text.split("\n"):
+        line = line.strip()
 
         if "Possible Diseases" in line:
             current = "diseases"
@@ -117,7 +100,7 @@ def parse_response(text: str):
         elif "Treatment Plan" in line:
             current = "treatment"
             continue
-        elif "Risk Level" in line:
+        elif line.startswith("4. Risk Level") or line.startswith("Risk Level"):
             current = "risk"
             continue
         elif "Final Advice" in line:
@@ -130,97 +113,93 @@ def parse_response(text: str):
     return sections
 
 # ==============================
-# ✅ CLEAN BULLETS (FIXED)
+# 📥 REPORT FORMATTER
 # ==============================
-def clean_bullets(text: str):
-    lines = text.split("\n")
-    cleaned = []
+def format_report(text):
+    return f"""
+CLINICAL REPORT
+=========================
 
-    for line in lines:
-        line = line.strip()
-
-        if not line:
-            continue
-
-        # remove unwanted heading text
-        if "possible diseases" in line.lower():
-            continue
-
-        cleaned.append(f"- {line}")  # cleaner markdown bullet
-
-    return "\n".join(cleaned)
+{text}
+"""
 
 # ==============================
-# RESPONSE UI
+# 🎯 RISK DISPLAY
 # ==============================
-def render_response(response: str):
+def show_risk(risk_text: str):
+    risk = risk_text.lower()
+
+    if "emergency" in risk:
+        st.error("🚨 Emergency - Immediate medical attention required")
+    elif "high" in risk:
+        st.error("🔴 High Risk - Urgent care needed")
+    elif "moderate" in risk:
+        st.warning("⚠️ Moderate Risk - Monitor closely")
+    else:
+        st.success("✅ Low Risk - Manage with care")
+
+# ==============================
+# RESPONSE UI (UPDATED)
+# ==============================
+def render_response(response):
     try:
-        data = parse_response(response)
-
-        # Timestamp
-        time = datetime.datetime.now().strftime("%H:%M")
-        st.caption(f"🕒 Generated at {time}")
-
-        # ======================
-        # SUMMARY CARD
-        # ======================
+        st.caption(f"🕒 Generated at {datetime.datetime.now().strftime('%H:%M')}")
         st.markdown("## 🧾 Quick Summary")
 
-        risk_text = data["risk"].lower()
+        text = response.get("response", "") if isinstance(response, dict) else response
 
-        if "high" in risk_text or "emergency" in risk_text:
-            st.error("🚨 High Risk - Immediate medical attention required")
-        elif "moderate" in risk_text:
-            st.warning("⚠️ Moderate Risk - Monitor closely")
-        else:
-            st.success("✅ Low Risk - Manage with care")
+        data = parse_old_response(text)
+
+        # ✅ Risk Display
+        show_risk(data["risk"])
+
+        # =========================
+        # 📊 CONFIDENCE DISPLAY
+        # =========================
+        confidence_match = re.search(r"Confidence:\s*(\d+)%", text)
+        if confidence_match:
+            confidence = int(confidence_match.group(1))
+            st.progress(confidence / 100)
+            st.caption(f"Confidence: {confidence}%")
 
         st.divider()
 
-        # ======================
-        # SECTIONS
-        # ======================
         if data["diseases"]:
             st.markdown("### 🦠 Possible Diseases")
-            st.markdown(clean_bullets(data["diseases"]))
+            st.markdown(data["diseases"])
 
         if data["explanation"]:
             st.markdown("### 🧠 Medical Explanation")
-            st.write(data["explanation"])
+            st.markdown(data["explanation"])
 
         if data["treatment"]:
             st.markdown("### 💊 Treatment Plan")
-            st.write(data["treatment"])
-
-        if data["risk"]:
-            st.markdown("### 🚨 Risk Level")
-
-            if "high" in risk_text or "emergency" in risk_text:
-                st.error(data["risk"])
-            elif "moderate" in risk_text:
-                st.warning(data["risk"])
-            else:
-                st.success(data["risk"])
+            st.markdown(data["treatment"])
 
         if data["advice"]:
             st.markdown("### 📋 Final Advice")
-            st.write(data["advice"])
+            st.markdown(data["advice"])
 
-        # Download button
+        # =========================
+        # 📥 DOWNLOAD
+        # =========================
+        st.divider()
+        st.markdown("### 📄 Export Report")
+
+        report_text = format_report(text)
+
         st.download_button(
-            label="📥 Download Report",
-            data=response,
-            file_name="clinical_report.txt"
+            label="📥 Download Clinical Report",
+            data=report_text,
+            file_name=f"clinical_report_{datetime.datetime.now().strftime('%Y%m%d_%H%M')}.txt",
+            mime="text/plain"
         )
 
-        # UX spacing
-        st.markdown("<br>", unsafe_allow_html=True)
-
-    except Exception:
-        st.write(response)
+    except Exception as e:
+        st.error(f"Error displaying response: {str(e)}")
 
 # ==============================
-# CHAT RENDER
+# CHAT UI (IMPROVED)
 # ==============================
 for q, r in st.session_state.history:
     with st.chat_message("user"):
@@ -228,9 +207,10 @@ for q, r in st.session_state.history:
 
     with st.chat_message("assistant"):
         if not r:
-            r = call_api(q)
+            with st.spinner("Analyzing..."):
+                r = call_api(q)
 
-        if r.startswith("⚠️"):
+        if isinstance(r, str) and r.startswith("⚠️"):
             st.error(r)
         else:
             render_response(r)
