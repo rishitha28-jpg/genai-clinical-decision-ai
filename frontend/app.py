@@ -6,7 +6,7 @@ import datetime
 # ==============================
 # CONFIG
 # ==============================
-API_URL = "http://127.0.0.1:8000/api/v1/analyze"
+API_URL = "https://genai-clinical-decision-ai.onrender.com"
 TIMEOUT = 30
 
 st.set_page_config(
