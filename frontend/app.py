@@ -6,7 +6,7 @@ import re
 # ==============================
 # CONFIG
 # ==============================
-API_URL = "http://127.0.0.1:8000/api/v1/analyze"
+API_URL = "https://genai-clinical-decision-ai.onrender.com/api/v1/analyze"
 TIMEOUT = 30
 
 st.set_page_config(
@@ -181,7 +181,7 @@ def render_response(response):
             st.markdown(data["advice"])
 
         # =========================
-        # 📥 DOWNLOAD
+        # 📥 DOWNLOAD (FIXED)
         # =========================
         st.divider()
         st.markdown("### 📄 Export Report")
@@ -192,7 +192,8 @@ def render_response(response):
             label="📥 Download Clinical Report",
             data=report_text,
             file_name=f"clinical_report_{datetime.datetime.now().strftime('%Y%m%d_%H%M')}.txt",
-            mime="text/plain"
+            mime="text/plain",
+            key=f"download_{datetime.datetime.now().timestamp()}"  # ✅ FIX
         )
 
     except Exception as e:
